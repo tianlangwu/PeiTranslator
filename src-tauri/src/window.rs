@@ -34,42 +34,64 @@ fn get_daemon_window() -> Window {
     }
 }
 
-// Get monitor where the mouse is currently located
-fn get_current_monitor(x: i32, y: i32) -> Monitor {
+// Scale between the mouse position and the monitor bounds.
+// macOS gives the mouse position in logical points, but tauri gives each
+// monitor's position and size in physical pixels (logical * that monitor's
+// own scale). Windows and Linux give both in physical pixels.
+fn mouse_scale(monitor: &Monitor) -> f64 {
+    if cfg!(target_os = "macos") {
+        monitor.scale_factor()
+    } else {
+        1.0
+    }
+}
+
+// Get the mouse position (in physical pixels, like the monitor bounds)
+// and the monitor where the mouse is currently located
+fn get_mouse_position_and_monitor() -> (tauri::PhysicalPosition<i32>, Monitor) {
+    use mouse_position::mouse_position::Mouse;
+
+    let (x, y) = match Mouse::get_mouse_position() {
+        Mouse::Position { x, y } => (x as f64, y as f64),
+        Mouse::Error => {
+            warn!("Mouse position not found, using (0, 0) as default");
+            (0.0, 0.0)
+        }
+    };
     info!("Mouse position: {}, {}", x, y);
     let daemon_window = get_daemon_window();
     let monitors = daemon_window.available_monitors().unwrap();
 
+    let to_physical = |m: &Monitor| {
+        let scale = mouse_scale(m);
+        tauri::PhysicalPosition::new((x * scale).round() as i32, (y * scale).round() as i32)
+    };
     for m in monitors {
-        let size = m.size();
-        let position = m.position();
+        // Compare in the mouse's own units
+        let scale = mouse_scale(&m);
+        let left = m.position().x as f64 / scale;
+        let top = m.position().y as f64 / scale;
+        let right = left + m.size().width as f64 / scale;
+        let bottom = top + m.size().height as f64 / scale;
 
-        if x >= position.x
-            && x <= (position.x + size.width as i32)
-            && y >= position.y
-            && y <= (position.y + size.height as i32)
-        {
+        if x >= left && x < right && y >= top && y < bottom {
             info!("Current Monitor: {:?}", m);
-            return m;
+            return (to_physical(&m), m);
         }
     }
     warn!("Current Monitor not found, using primary monitor");
-    daemon_window.primary_monitor().unwrap().unwrap()
+    let m = daemon_window.primary_monitor().unwrap().unwrap();
+    (to_physical(&m), m)
 }
 
 // Creating a window on the mouse monitor
 fn build_window(label: &str, title: &str) -> (Window, bool) {
-    use mouse_position::mouse_position::{Mouse, Position};
-
-    let mouse_position = match Mouse::get_mouse_position() {
-        Mouse::Position { x, y } => Position { x, y },
-        Mouse::Error => {
-            warn!("Mouse position not found, using (0, 0) as default");
-            Position { x: 0, y: 0 }
-        }
-    };
-    let current_monitor = get_current_monitor(mouse_position.x, mouse_position.y);
+    let (_, current_monitor) = get_mouse_position_and_monitor();
     let position = current_monitor.position();
+    // The builder takes a logical position. On macOS logical points are the
+    // screen's own coordinates, so convert; elsewhere keep the old behavior.
+    #[cfg(target_os = "macos")]
+    let position = position.to_logical::<f64>(current_monitor.scale_factor());
 
     let app_handle = APP.get().unwrap();
     match app_handle.get_window(label) {
@@ -123,15 +145,8 @@ pub fn config_window() {
 }
 
 fn translate_window() -> Window {
-    use mouse_position::mouse_position::{Mouse, Position};
     // Mouse physical position
-    let mut mouse_position = match Mouse::get_mouse_position() {
-        Mouse::Position { x, y } => Position { x, y },
-        Mouse::Error => {
-            warn!("Mouse position not found, using (0, 0) as default");
-            Position { x: 0, y: 0 }
-        }
-    };
+    let (mut mouse_position, _) = get_mouse_position_and_monitor();
     let (window, exists) = build_window("translate", "Translate");
     if exists {
         return window;
