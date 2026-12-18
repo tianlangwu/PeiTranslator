@@ -8,6 +8,7 @@
         "build": "vite build",
         "preview": "vite preview",
         "tauri": "tauri",
+        "mac:install": "bash scripts/mac-install.sh",
         "updater": "node updater/updater.mjs",
         "updater:fixRuntime": "node updater/updater-for-fix-runtime.mjs"
     },
