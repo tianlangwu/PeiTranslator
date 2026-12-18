@@ -430,9 +430,9 @@
                 }
             },
             "tts": {
-                "lingva_tts": {
-                    "title": "Lingva",
-                    "request_path": "請求路徑"
+                "system_tts": {
+                    "title": "系統朗讀",
+                    "rate": "語速（0.5 - 2）"
                 }
             },
             "collection": {

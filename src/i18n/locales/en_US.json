@@ -433,9 +433,9 @@
                 }
             },
             "tts": {
-                "lingva_tts": {
-                    "title": "Lingva",
-                    "request_path": "Request Path"
+                "system_tts": {
+                    "title": "System TTS",
+                    "rate": "Speed (0.5 - 2)"
                 }
             },
             "collection": {

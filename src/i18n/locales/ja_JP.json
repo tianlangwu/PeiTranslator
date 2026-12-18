@@ -143,8 +143,9 @@
                 }
             },
             "tts": {
-                "lingva_tts": {
-                    "request_path": "リクエストパス"
+                "system_tts": {
+                    "title": "システム音声",
+                    "rate": "速度 (0.5 - 2)"
                 }
             },
             "collection": {

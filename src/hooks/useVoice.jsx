@@ -4,6 +4,8 @@ let source = null;
 
 export const useVoice = () => {
     const playOrStop = useCallback((data) => {
+        // System TTS speaks by itself and returns no audio data
+        if (data === null || data === undefined) return;
         if (source) {
             // 如果正在播放，停止播放
             source.stop();

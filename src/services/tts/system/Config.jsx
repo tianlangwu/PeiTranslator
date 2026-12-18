@@ -2,23 +2,21 @@ import { INSTANCE_NAME_CONFIG_KEY } from '../../../utils/service_instance';
 import { Button, Input } from '@nextui-org/react';
 import toast, { Toaster } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
-import { open } from '@tauri-apps/api/shell';
 import React, { useState } from 'react';
 
 import { useConfig } from '../../../hooks/useConfig';
 import { useToastStyle } from '../../../hooks';
-import { Language } from './index';
-import { tts } from './index';
+import { checkAvailable } from './index';
 
 export function Config(props) {
     const [isLoading, setIsLoading] = useState(false);
     const { instanceKey, updateServiceList, onClose } = props;
     const { t } = useTranslation();
-    const [lingvaConfig, setLingvaConfig] = useConfig(
+    const [systemConfig, setSystemConfig] = useConfig(
         instanceKey,
         {
-            [INSTANCE_NAME_CONFIG_KEY]: t('services.tts.lingva_tts.title'),
-            requestPath: 'lingva.pot-app.com',
+            [INSTANCE_NAME_CONFIG_KEY]: t('services.tts.system_tts.title'),
+            rate: 1,
         },
         { sync: false }
     );
@@ -26,14 +24,14 @@ export function Config(props) {
     const toastStyle = useToastStyle();
 
     return (
-        lingvaConfig !== null && (
+        systemConfig !== null && (
             <>
                 <Toaster />
                 <div className='config-item'>
                     <Input
                         label={t('services.instance_name')}
                         labelPlacement='outside-left'
-                        value={lingvaConfig[INSTANCE_NAME_CONFIG_KEY]}
+                        value={systemConfig[INSTANCE_NAME_CONFIG_KEY]}
                         variant='bordered'
                         classNames={{
                             base: 'justify-between',
@@ -41,33 +39,27 @@ export function Config(props) {
                             mainWrapper: 'max-w-[50%]',
                         }}
                         onValueChange={(value) => {
-                            setLingvaConfig({
-                                ...lingvaConfig,
+                            setSystemConfig({
+                                ...systemConfig,
                                 [INSTANCE_NAME_CONFIG_KEY]: value,
                             });
                         }}
                     />
                 </div>
                 <div className={'config-item'}>
-                    <h3 className='my-auto'>{t('services.help')}</h3>
-                    <Button
-                        onPress={() => {
-                            open('https://pot-app.com/docs/api/tts/lingva.html');
-                        }}
-                    >
-                        {t('services.help')}
-                    </Button>
-                </div>
-                <div className={'config-item'}>
-                    <h3 className='my-auto'>{t('services.tts.lingva_tts.request_path')}</h3>
+                    <h3 className='my-auto'>{t('services.tts.system_tts.rate')}</h3>
                     <Input
-                        value={lingvaConfig['requestPath']}
+                        type='number'
+                        min={0.5}
+                        max={2}
+                        step={0.1}
+                        value={String(systemConfig['rate'] ?? 1)}
                         variant='bordered'
                         className='max-w-[50%]'
                         onValueChange={(value) => {
-                            setLingvaConfig({
-                                ...lingvaConfig,
-                                requestPath: value,
+                            setSystemConfig({
+                                ...systemConfig,
+                                rate: value,
                             });
                         }}
                     />
@@ -79,10 +71,10 @@ export function Config(props) {
                         color='primary'
                         onPress={() => {
                             setIsLoading(true);
-                            tts('hello', Language.en, { config: lingvaConfig }).then(
+                            checkAvailable().then(
                                 () => {
                                     setIsLoading(false);
-                                    setLingvaConfig(lingvaConfig, true);
+                                    setSystemConfig(systemConfig, true);
                                     updateServiceList(instanceKey);
                                     onClose();
                                 },

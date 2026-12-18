@@ -24,6 +24,40 @@ pub fn init_config(app: &mut tauri::App) {
     }
     app.manage(StoreWrapper(Mutex::new(store)));
     let _ = check_service_available();
+    migrate_removed_backup();
+}
+
+// Lingva TTS was removed: its server (lingva.pot-app.com) is gone.
+// Old configs (for example from the official pot) may still list it, so
+// put System TTS in its place, at the same position in the list.
+fn replace_lingva_tts(list: Vec<String>) -> Vec<String> {
+    let mut new_list: Vec<String> = vec![];
+    for service in &list {
+        let name = service.split("@").collect::<Vec<&str>>()[0];
+        let service = if name == "lingva_tts" {
+            "system_tts".to_string()
+        } else {
+            service.clone()
+        };
+        if !new_list.contains(&service) {
+            new_list.push(service);
+        }
+    }
+    if new_list != list {
+        info!("Replace Lingva TTS with System TTS: {:?}", new_list);
+        set("tts_service_list", new_list.clone());
+    }
+    new_list
+}
+
+// Aliyun Drive backup was removed: its login server (pot-app.com) is gone.
+fn migrate_removed_backup() {
+    if let Some(v) = get("backup_type") {
+        if v.as_str() == Some("aliyun") {
+            info!("Aliyun Drive backup was removed, switch backup type to WebDAV");
+            set("backup_type", "webdav");
+        }
+    }
 }
 
 fn check_available(list: Vec<String>, builtin: Vec<&str>, plugin: Vec<String>, key: &str) {
@@ -78,8 +112,6 @@ pub fn check_service_available() -> Result<(), Error> {
         "cambridge_dict",
         "chatglm",
         "deepl",
-        "ecdict",
-        "lingva",
         "geminipro",
         "niutrans",
         "ollama",
@@ -91,7 +123,7 @@ pub fn check_service_available() -> Result<(), Error> {
         "yandex",
         "youdao",
     ];
-    let builtin_tts_list: Vec<&str> = vec!["lingva_tts"];
+    let builtin_tts_list: Vec<&str> = vec!["system_tts"];
     let builtin_collection_list: Vec<&str> = vec!["anki", "eudic"];
 
     let plugin_recognize_list: Vec<String> = get_plugin_list("recognize").unwrap_or_default();
@@ -118,6 +150,7 @@ pub fn check_service_available() -> Result<(), Error> {
     }
     if let Some(tts_service_list) = get("tts_service_list") {
         let tts_service_list: Vec<String> = serde_json::from_value(tts_service_list)?;
+        let tts_service_list = replace_lingva_tts(tts_service_list);
         check_available(
             tts_service_list,
             builtin_tts_list,
