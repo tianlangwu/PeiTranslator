@@ -24,7 +24,7 @@ pub fn init_config(app: &mut tauri::App) {
     }
     app.manage(StoreWrapper(Mutex::new(store)));
     let _ = check_service_available();
-    migrate_removed_backup();
+    migrate_removed_settings();
 }
 
 // Lingva TTS was removed: its server (lingva.pot-app.com) is gone.
@@ -50,12 +50,20 @@ fn replace_lingva_tts(list: Vec<String>) -> Vec<String> {
     new_list
 }
 
-// Aliyun Drive backup was removed: its login server (pot-app.com) is gone.
-fn migrate_removed_backup() {
+// Settings that point to removed features (their servers are gone)
+fn migrate_removed_settings() {
+    // Aliyun Drive backup: its login server (pot-app.com) is gone
     if let Some(v) = get("backup_type") {
         if v.as_str() == Some("aliyun") {
             info!("Aliyun Drive backup was removed, switch backup type to WebDAV");
             set("backup_type", "webdav");
+        }
+    }
+    // Bing language detection: its auth endpoint (edge.microsoft.com) is gone
+    if let Some(v) = get("translate_detect_engine") {
+        if v.as_str() == Some("bing") {
+            info!("Bing language detection was removed, switch to Baidu");
+            set("translate_detect_engine", "baidu");
         }
     }
 }
@@ -106,12 +114,9 @@ pub fn check_service_available() -> Result<(), Error> {
         "alibaba",
         "baidu",
         "baidu_field",
-        "bing",
-        "bing_dict",
         "caiyun",
         "cambridge_dict",
         "chatglm",
-        "deepl",
         "geminipro",
         "niutrans",
         "ollama",
@@ -147,6 +152,14 @@ pub fn check_service_available() -> Result<(), Error> {
             plugin_translate_list,
             "translate_service_list",
         );
+        // If every service in the list was removed, the translate window
+        // would be empty: fall back to the default free services.
+        if let Some(list) = get("translate_service_list") {
+            if list.as_array().map_or(false, |a| a.is_empty()) {
+                info!("Translate service list is empty, use the default list");
+                set("translate_service_list", vec!["google", "yandex"]);
+            }
+        }
     }
     if let Some(tts_service_list) = get("tts_service_list") {
         let tts_service_list: Vec<String> = serde_json::from_value(tts_service_list)?;
