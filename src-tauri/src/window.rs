@@ -1,10 +1,14 @@
+#[cfg(target_os = "macos")]
 use std::fs;
 
 use crate::config::get;
 use crate::config::set;
 use crate::StringWrapper;
 use crate::APP;
+#[cfg(target_os = "macos")]
 use dirs::cache_dir;
+#[cfg(target_os = "macos")]
+use log::error;
 use log::{info, warn};
 use tauri::Manager;
 use tauri::Monitor;
@@ -347,70 +351,73 @@ fn screenshot_window() -> Window {
     window
 }
 
-pub fn ocr_recognize() {
-    #[cfg(target_os = "macos")]
-    {
-        let app_handle = APP.get().unwrap();
-        let mut app_cache_dir_path = cache_dir().expect("Get Cache Dir Failed");
-        app_cache_dir_path.push(&app_handle.config().tauri.bundle.identifier);
-        if !app_cache_dir_path.exists() {
-            // 创建目录
-            fs::create_dir_all(&app_cache_dir_path).expect("Create Cache Dir Failed");
-        }
-        app_cache_dir_path.push("pot_screenshot_cut.png");
-
-        let path = app_cache_dir_path.to_string_lossy().replace("\\\\?\\", "");
-        println!("Screenshot path: {}", path);
-        if let Ok(_output) = std::process::Command::new("/usr/sbin/screencapture")
-            .arg("-i")
-            .arg("-r")
-            .arg(path)
-            .output()
-        {
-            recognize_window();
-        }
+// Let the user select a screen area with the system screenshot tool.
+// Returns false if the user cancels (Esc): then no window should open.
+#[cfg(target_os = "macos")]
+fn capture_screen_area() -> bool {
+    let app_handle = APP.get().unwrap();
+    let mut path = cache_dir().expect("Get Cache Dir Failed");
+    path.push(&app_handle.config().tauri.bundle.identifier);
+    if !path.exists() {
+        fs::create_dir_all(&path).expect("Create Cache Dir Failed");
     }
-    #[cfg(not(target_os = "macos"))]
+    path.push("pot_screenshot_cut.png");
+    // screencapture writes no file when canceled, so remove the last one:
+    // otherwise the old screenshot would be recognized again
+    let _ = fs::remove_file(&path);
+
+    info!("Screenshot path: {}", path.display());
+    match std::process::Command::new("/usr/sbin/screencapture")
+        .arg("-i")
+        .arg("-r")
+        .arg(&path)
+        .output()
     {
-        let window = screenshot_window();
-        let window_ = window.clone();
-        window.listen("success", move |event| {
-            recognize_window();
-            window_.unlisten(event.id())
-        });
+        Ok(_) => {
+            let taken = fs::metadata(&path).map_or(false, |m| m.len() > 0);
+            if !taken {
+                info!("Screenshot canceled");
+            }
+            taken
+        }
+        Err(e) => {
+            error!("Failed to run screencapture: {}", e);
+            false
+        }
     }
 }
-pub fn ocr_translate() {
-    #[cfg(target_os = "macos")]
-    {
-        let app_handle = APP.get().unwrap();
-        let mut app_cache_dir_path = cache_dir().expect("Get Cache Dir Failed");
-        app_cache_dir_path.push(&app_handle.config().tauri.bundle.identifier);
-        if !app_cache_dir_path.exists() {
-            // 创建目录
-            fs::create_dir_all(&app_cache_dir_path).expect("Create Cache Dir Failed");
-        }
-        app_cache_dir_path.push("pot_screenshot_cut.png");
 
-        let path = app_cache_dir_path.to_string_lossy().replace("\\\\?\\", "");
-        println!("Screenshot path: {}", path);
-        if let Ok(_output) = std::process::Command::new("/usr/sbin/screencapture")
-            .arg("-i")
-            .arg("-r")
-            .arg(path)
-            .output()
-        {
-            image_translate();
-            ();
+// Show the screenshot window and call `on_success` once the user has
+// selected an area. If the user cancels, the window closes without a
+// "success" event. Tauri does not remove a window's listeners when it
+// closes, so remove it here: otherwise it would also fire for the next
+// screenshot (e.g. a canceled OCR would open its window next time).
+#[cfg(not(target_os = "macos"))]
+fn capture_screen_area(on_success: fn()) {
+    let window = screenshot_window();
+    let window_ = window.clone();
+    let handler = window.once("success", move |_| on_success());
+    window.on_window_event(move |event| {
+        if let tauri::WindowEvent::Destroyed = event {
+            window_.unlisten(handler);
         }
+    });
+}
+
+pub fn ocr_recognize() {
+    #[cfg(target_os = "macos")]
+    if capture_screen_area() {
+        recognize_window();
     }
     #[cfg(not(target_os = "macos"))]
-    {
-        let window = screenshot_window();
-        let window_ = window.clone();
-        window.listen("success", move |event| {
-            image_translate();
-            window_.unlisten(event.id())
-        });
+    capture_screen_area(recognize_window);
+}
+
+pub fn ocr_translate() {
+    #[cfg(target_os = "macos")]
+    if capture_screen_area() {
+        image_translate();
     }
+    #[cfg(not(target_os = "macos"))]
+    capture_screen_area(image_translate);
 }

@@ -31,6 +31,17 @@ export default function Screenshot() {
         });
     }, []);
 
+    // Esc cancels the screenshot
+    useEffect(() => {
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') {
+                void appWindow.close();
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, []);
+
     return (
         <>
             <img
@@ -74,6 +85,12 @@ export default function Screenshot() {
                     }
                 }}
                 onMouseUp={async (e) => {
+                    // Only a left-button drag selects an area. A right click
+                    // closes the window on mouse down; its mouse up must not
+                    // count as a selection.
+                    if (!isDown) {
+                        return;
+                    }
                     appWindow.hide();
                     setIsDown(false);
                     setIsMoved(false);
