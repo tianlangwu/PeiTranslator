@@ -1,24 +1,15 @@
 #!/usr/bin/env bash
-# Build the Mac app, replace the one in /Applications, and open it.
+# Build and sign the Mac app, replace the one in /Applications, and open it.
 # Usage: pnpm mac:install
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-# rustup puts Rust in ~/.cargo/bin, which may not be on PATH
-export PATH="$HOME/.cargo/bin:$PATH"
-
 BUILT="src-tauri/target/release/bundle/macos/pot.app"
 TARGET="/Applications/pot.app"
 BINARY="$TARGET/Contents/MacOS/pot"
 
-echo "==> Building the app..."
-pnpm tauri build --bundles app
-
-if [ ! -d "$BUILT" ]; then
-    echo "Build output not found: $BUILT" >&2
-    exit 1
-fi
+bash scripts/mac-build.sh
 
 if pgrep -f "$BINARY" >/dev/null; then
     echo "==> Quitting the running app..."
